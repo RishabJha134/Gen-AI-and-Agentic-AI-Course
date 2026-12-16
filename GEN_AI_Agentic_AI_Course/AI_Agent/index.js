@@ -4,6 +4,9 @@ import dotenv from "dotenv";
 import { createAgent, tool } from "langchain";
 import { TavilySearch } from "@langchain/tavily";
 import z from "zod";
+import { ChatGoogle } from "@langchain/google";
+import { ToolNode } from "@langchain/langgraph/prebuilt";
+import { MessagesAnnotation, StateGraph } from "@langchain/langgraph";
 
 dotenv.config();
 
@@ -32,25 +35,50 @@ const sendMailTool = tool(
   },
 );
 
+const tools = [webSearchTool, sendMailTool];
 
+const model = new ChatGoogle("gemini-4-hydrogen").bindTools(tools);
 
+const toolNode = new ToolNode(tools);
 
-var agent = createAgent({
-  model: "google:gemini-3.5-flash",
-  tools: [webSearchTool, sendMailTool],
-});
+const agentNode = async (state) => {
+  const result = await model.invoke(state.messages);
+  return {
+    messages: [result],
+  };
+};
+
+async function shouldWeContinue(state) {
+  if (state.messages[state.messages.length - 1].tool_calls.length > 0) {
+    return "tool_node";
+  } else {
+    return "__end__";
+  }
+}
+
+const graph = new StateGraph(MessagesAnnotation)
+  .addNode("agentNode", agentNode)
+  .addNode("tool_node", toolNode)
+  .addEdge("__start__", "agentNode")
+  .addConditionalEdges("agentNode", shouldWeContinue)
+  .addEdge("tool_node", "agentNode")
+  .compile();
+
+// var agent = createAgent({
+//   model: "google:gemini-3.5-flash",
+//   tools: [webSearchTool, sendMailTool],
+// });
 
 app.post("/api/v1/chatbot", async (req, res) => {
   const { prompt } = req.body;
 
-  const result = await agent.invoke({
+  const result = await graph.invoke({
     messages: [{ role: "user", content: prompt }],
   });
 
-
   return res.json({
-    data: result.messages[result.messages.length-1].content,
-    // data: result,
+    data: result.messages[result.messages.length - 1].content,
+    // data: result.messages,
   });
 });
 
