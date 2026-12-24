@@ -39,7 +39,7 @@ const vectorStore = new WeaviateStore(embeddings, {
 });
 
 const upload = async () => {
-  const pdfPath = "./knowledge.pdf";
+  const pdfPath = "./rag_test_knowledge.pdf";
   const buffer = fs.readFileSync(pdfPath);
 
   const pdfResult = new PDFParse({ data: buffer });
@@ -49,8 +49,8 @@ const upload = async () => {
 
   console.log("Total extracted characters:", text.length);
 
-console.log("Extracted PDF text:");
-console.log(text.slice(0, 3000));
+  console.log("Extracted PDF text:");
+  console.log(text.slice(0, 3000));
 
   const splitter = new RecursiveCharacterTextSplitter({
     chunkSize: 100,
@@ -58,8 +58,6 @@ console.log(text.slice(0, 3000));
   });
 
   const docs = await splitter.createDocuments([text]);
-
-  
 
   console.log("total chunks:", docs.length);
 
@@ -86,25 +84,22 @@ app.post("/chat", async (req, res) => {
   const { prompt } = req.body;
   if (!prompt) {
     return res.status(400).json({
-      message: "please provide a prompt",
+      message: "please provide a prompt.",
     });
   }
 
   const docs = await vectorStore.similaritySearch(prompt, 5);
+
   const context = docs
     .map((doc) => {
       return doc.pageContent;
     })
     .join("\n\n");
 
-console.log("Retrieved Documents:", docs);
-console.log("Final Context:", context);
-
-
   const result = await model.invoke([
     {
       role: "system",
-      content: `you are a rag assistant. answer using this context ${context}`,
+      content: `you are a rag assistant. answer using this context: ${context}`,
     },
     {
       role: "human",
@@ -127,9 +122,3 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log("Server is running on PORT:", PORT);
 });
-
-
-
-
-
-
